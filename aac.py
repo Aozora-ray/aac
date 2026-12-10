@@ -277,7 +277,13 @@ class AotyamAtCoderCLI:
             for dir_name in ["in", "out", "usr_out"]:
                 (contest_dir / dir_name / task_id).mkdir(exist_ok=True)
             cases, status = self.open_url(task_url)
-            for case_id, case_in, case_out in re.findall(r'Sample Input ([^<]+)</h3>[^<]*<pre[^>]*>([^<]*)</pre>[^<]*</section>[^<]*</div>[^<]*<div[^>]*>[^<]*<section[^>]*>[^<]*<h3[^>]*>Sample Output [^<]+</h3>[^<]*<pre[^>]*>([^<]*)', cases):
+            # Bilingual pages contain each sample twice (ja and en), so keep the first one per case_id
+            samples = {}
+            for case_id, case_in, case_out in re.findall(r'(?:Sample Input|入力例) ([^<]+)</h3>[^<]*<pre[^>]*>([^<]*)</pre>[^<]*</section>[^<]*</div>[^<]*<div[^>]*>[^<]*<section[^>]*>[^<]*<h3[^>]*>(?:Sample Output|出力例) [^<]+</h3>[^<]*<pre[^>]*>([^<]*)', cases):
+                samples.setdefault(case_id.strip(), (case_in, case_out))
+            if not samples:
+                print_warning("No samples found for task", task_id)
+            for case_id, (case_in, case_out) in samples.items():
                 case_filename = "sample_" + case_id + ".txt"
                 with open(contest_dir / "in" / task_id / case_filename, "w") as f:
                     f.write(html.unescape(case_in))
