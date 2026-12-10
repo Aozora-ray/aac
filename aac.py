@@ -237,7 +237,7 @@ class AotyamAtCoderCLI:
         shutil.rmtree(contest_dir)
         print_success("Removed", contest_dir)
 
-    def download_task(self, contest_dir="."):
+    def download_task(self, contest_dir=".", force=False):
         contest_dir = Path(contest_dir)
         if not contest_dir.exists():
             print_error(contest_dir, "does not exist")
@@ -269,7 +269,9 @@ class AotyamAtCoderCLI:
                 "cases": []
             }
             answer_file = contest_dir / (task_id + TEMPLATE_FILE.suffix)
-            if TEMPLATE_FILE.exists():
+            if answer_file.exists() and not force:
+                print_info("Kept existing", answer_file)
+            elif TEMPLATE_FILE.exists():
                 shutil.copy(TEMPLATE_FILE, answer_file)
             else:
                 answer_file.touch()
@@ -277,12 +279,21 @@ class AotyamAtCoderCLI:
             for dir_name in ["in", "out", "usr_out"]:
                 (contest_dir / dir_name / task_id).mkdir(exist_ok=True)
             cases, status = self.open_url(task_url)
-            for case_id, case_in, case_out in re.findall(r'Sample Input ([^<]+)</h3>[^<]*<pre[^>]*>([^<]*)</pre>[^<]*</section>[^<]*</div>[^<]*<div[^>]*>[^<]*<section[^>]*>[^<]*<h3[^>]*>Sample Output [^<]+</h3>[^<]*<pre[^>]*>([^<]*)', cases):
+            # Bilingual pages contain each sample twice (ja and en), so keep the first one per case_id
+            samples = {}
+            for case_id, case_in, case_out in re.findall(r'(?:Sample Input|入力例) ([^<]+)</h3>[^<]*<pre[^>]*>([^<]*)</pre>[^<]*</section>[^<]*</div>[^<]*<div[^>]*>[^<]*<section[^>]*>[^<]*<h3[^>]*>(?:Sample Output|出力例) [^<]+</h3>[^<]*<pre[^>]*>([^<]*)', cases):
+                samples.setdefault(case_id.strip(), (case_in, case_out))
+            if not samples:
+                print_warning("No samples found for task", task_id)
+            for case_id, (case_in, case_out) in samples.items():
                 case_filename = "sample_" + case_id + ".txt"
-                with open(contest_dir / "in" / task_id / case_filename, "w") as f:
-                    f.write(html.unescape(case_in))
-                with open(contest_dir / "out" / task_id / case_filename, "w") as f:
-                    f.write(html.unescape(case_out))
+                for dir_name, content in [("in", case_in), ("out", case_out)]:
+                    case_file = contest_dir / dir_name / task_id / case_filename
+                    if case_file.exists() and not force:
+                        print_info("Kept existing", case_file)
+                        continue
+                    with open(case_file, "w") as f:
+                        f.write(html.unescape(content))
                 self.contest_info["tasks"][task_id]["cases"].append({
                     "file_name": case_filename,
                     "status": None,
@@ -460,6 +471,7 @@ def main():
     # download
     p_download = subparsers.add_parser("download", aliases=["dl", "d"], help="Download tasks")
     p_download.add_argument("contest_dir", nargs="?", default=".", help="Contest directory")
+    p_download.add_argument("-f", "--force", action="store_true", help="Overwrite existing answer files and sample files")
     # execute
     p_exec = subparsers.add_parser("execute", aliases=["ex", "e"], help="Execute local solution")
     p_exec.add_argument("task_id", help="Task ID (e.g. A, B, C)")
@@ -484,7 +496,7 @@ def main():
     elif args.command in ["remove", "rm", "r"]:
         aac.remove_contest(args.contest_dir)
     elif args.command in ["download", "dl", "d"]:
-        aac.download_task(args.contest_dir)
+        aac.download_task(args.contest_dir, force=args.force)
     elif args.command in ["execute", "ex", "e"]:
         aac.execute_answer(args.task_id)
     elif args.command in ["test", "ts", "t"]:
