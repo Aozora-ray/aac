@@ -1,2 +1,4 @@
 tmp.*
 .DS_Store
+setting.json
+.aac_login_info.pkl
