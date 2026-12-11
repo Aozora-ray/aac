@@ -6,13 +6,22 @@ aac は、AtCoder のサンプル取得、手元でのテスト、解答の提�
 
 ## 準備
 
-Python 3 と C++ コンパイラを用意してください。aac は Python の標準ライブラリだけで動きます。初期設定のコンパイルコマンドは `g++ -O0 -std=gnu++23` です。
+Python 3.9 以降と C++ コンパイラを用意してください。aac は Python の標準ライブラリだけで動きます。初期設定のコンパイルコマンドは `g++ -O0 -std=gnu++23` です。
 
-以下の例では `aac` という名前で呼び出します。bash や zsh なら、`/path/to/aac` をリポジトリの絶対パスに置き換えて、次の行を `~/.bashrc` や `~/.zshrc` に追加してください。新しく開いたターミナルで使えます。
+どのディレクトリからも `aac` を使えるように、`PATH` の通ったディレクトリにシンボリックリンクを作る方法を推奨します。シェルの設定を追加せずに使えます。たとえば `/usr/local/bin` が `PATH` に含まれていて書き込み可能なら、リポジトリのルートで次を実行してください。
+
+```sh
+ln -s "$PWD/aac.py" /usr/local/bin/aac
+aac --help
+```
+
+bash や zsh では alias も使えます。`/path/to/aac` をリポジトリの絶対パスに置き換え、次の行を `~/.bashrc` や `~/.zshrc` に追加して、新しくターミナルを開いてください。
 
 ```sh
 alias aac='python3 "/path/to/aac/aac.py"'
 ```
+
+コンパイラやテンプレートを指定したい場合は、`aac.py` と同じディレクトリに [設定例](#設定を変える) を参考に `setting.json` を作成してください。既定値で使う場合は、最初の `aac login` で自動生成されます。
 
 普段使っている C++ のテンプレートがあれば、`aac.py` と同じ場所に `template.cpp` として置いてください。各問題の解答ファイルにコピーされます。テンプレートがなければ、空のファイルから書き始められます。
 
@@ -61,7 +70,7 @@ aac submit A
 
 `[dir]` を省略すると、今いるディレクトリが対象になります。`<task_id>` には、`A` や `B` のように拡張子を外した問題記号を指定します。
 
-`make -o`（出力先の指定）は現在エラーになります。作成場所を選びたいときは、先に親ディレクトリに移動してから `aac make abc100` を実行してください。
+作成先を指定するには、たとえば `aac make abc100 -o practice/abc100` と実行します。
 
 ### サンプルを取り直すとき
 
@@ -73,16 +82,25 @@ aac submit A
 
 ## 設定を変える
 
-設定は [aac.py の `BEGIN SETTING` ブロック](aac.py) にあります。
+次は `setting.json` の既定値です。自分で作成するときは、変更したい項目だけを書けます。
 
-| 設定 | 初期値 | 用途 |
-| --- | --- | --- |
-| `COMPILE_CMD` | `["g++", "-O0", "-std=gnu++23"]` | 手元で使うコンパイラとオプション。`-o` と出力先は aac が付ける |
-| `LANG_ID` | `"6017"` | AtCoder に提出する言語の ID。初期設定は C++23 (GCC 15.2.0) |
-| `TEMPLATE_FILE` | `SCRIPT_DIR / "template.cpp"` | 解答のひな形。解答ファイルにはこのファイルと同じ拡張子が付く |
-| `LOGIN_INFO_FILE` | `SCRIPT_DIR / ".aac_login_info.pkl"` | セッション情報の保存先 |
+```json
+{
+  "compile_cmd": ["g++", "-O0", "-std=gnu++23"],
+  "lang_id": "6017",
+  "template_file": "template.cpp",
+  "login_info_file": ".aac_login_info.pkl"
+}
+```
 
-`SCRIPT_DIR` は `aac.py` があるディレクトリです。
+| 項目 | 用途 |
+| --- | --- |
+| `compile_cmd` | 手元で使うコンパイラとオプションを配列で指定する。`-o` と出力先は aac が付ける |
+| `lang_id` | AtCoder に提出する言語の ID |
+| `template_file` | 解答のひな形。解答ファイルにはこのファイルと同じ拡張子が付く |
+| `login_info_file` | ログイン情報の保存先 |
+
+`template_file` と `login_info_file` の相対パスは、シンボリックリンク経由で起動した場合も、元の `aac.py` があるディレクトリを基準に解決されます。
 
 ## ライセンス
 
