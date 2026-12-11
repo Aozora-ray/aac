@@ -23,7 +23,7 @@ alias aac='python3 "/path/to/aac/aac.py"'
 
 コンパイラやテンプレートを指定したい場合は、`aac.py` と同じディレクトリに [設定例](#設定を変える) を参考に `setting.json` を作成してください。既定値で使う場合は、最初の `aac login` で自動生成されます。
 
-普段使っている C++ のテンプレートがあれば、`aac.py` と同じ場所に `template.cpp` として置いてください。各問題の解答ファイルにコピーされます。テンプレートがなければ、空のファイルから書き始められます。
+既定では、`aac download` は `aac.py` と同じ場所にある `template.cpp` を新しい解答ファイルにコピーします。別の場所にある C++ テンプレートを使うには、`setting.json` の `template_file` にそのファイルの絶対パスを指定してください。たとえば `"template_file": "/Users/yourname/atcoder/template.cpp"` と書けます。テンプレートが見つからない場合は、空の解答ファイルが作られます。
 
 ## ABC100 の A 問題を解く例
 
