@@ -198,6 +198,30 @@ class AotyamAtCoderCLI:
         print_info("Accessed", url, "-", status)
         return html, status
     
+    def list_languages(self):
+        self.get_login_info()
+        if not self.login_info["revel_session"]:
+            print_error("Run aac login first")
+        page, status = self.open_url("https://atcoder.jp/contests/practice/submit")
+        Path("tmp.html").write_text(page, encoding="utf-8")
+        if status != 200:
+            print_error("Failed to access the submission page")
+        languages = {}
+        # AtCoder marks language options with the editor's data-ace-mode attribute.
+        option_pattern = r'<option\b(?=[^>]*\sdata-ace-mode=)[^>]*\svalue="(\d+)"[^>]*>([^<]+)</option>'
+        for language_id, label in re.findall(option_pattern, page):
+            name = " ".join(html.unescape(label).split())
+            if name:
+                languages.setdefault(language_id, name)
+        if not languages:
+            print_error("No languages found. Check your session with aac login -f")
+        id_width = max(len("lang_id"), max(map(len, languages)))
+        name_width = max(len("Language"), max(map(len, languages.values())))
+        print(f"{'lang_id':<{id_width}} │ Language")
+        print("━" * (id_width + 1) + "┿" + "━" * (name_width + 1))
+        for language_id, name in languages.items():
+            print(f"{language_id:<{id_width}} │ {name}")
+
     def compile_answer(self, task_id):
         answer_file = Path(task_id + self.config.template_file.suffix)
         bin_file= Path(".aac") / "bin" / task_id
@@ -502,6 +526,7 @@ def main():
     p_login.add_argument("-f", "--force", action="store_true", help="Force login")
     # logout
     subparsers.add_parser("logout", aliases=["lo"], help="Logout from AtCoder")
+    subparsers.add_parser("language", aliases=["lang"], help="List submission language IDs and names")
     # make
     p_make = subparsers.add_parser("make", aliases=["mk", "m"], help="Initialize contest directory")
     p_make.add_argument("contest_id", help="Contest ID (e.g. abc100)")
@@ -533,6 +558,8 @@ def main():
         aac.login_atcoder(force=args.force)
     elif args.command in ["logout", "lo"]:
         aac.logout_atcoder()
+    elif args.command in ["language", "lang"]:
+        aac.list_languages()
     elif args.command in ["make", "mk", "m"]:
         aac.make_contest(args.contest_id, args.outdir, force=args.force)
     elif args.command in ["remove", "rm", "r"]:

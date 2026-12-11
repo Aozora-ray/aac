@@ -61,6 +61,7 @@ aac submit A
 | --- | --- | --- |
 | `login` | `li` | ログイン情報を保存する。Cookie を入れ直すときは `-f` |
 | `logout` | `lo` | aac に保存したログイン情報を消す |
+| `language` | `lang` | ログイン後、practice の提出ページから提出言語の ID と名前を一覧表示する |
 | `make <contest_id>` | `mk`, `m` | コンテスト ID または URL から作業用ディレクトリを作る。`-f` で既存のコンテスト情報を初期化する |
 | `download [dir]` | `dl`, `d` | 問題ごとの解答ファイルとサンプルを用意する。通常は既存のファイルを残す |
 | `execute <task_id>` | `ex`, `e` | 解答をコンパイルして実行する。入力は標準入力から渡せる |
@@ -96,7 +97,7 @@ aac submit A
 | 項目 | 用途 |
 | --- | --- |
 | `compile_cmd` | 手元で使うコンパイラとオプションを配列で指定する。`-o` と出力先は aac が付ける |
-| `lang_id` | AtCoder に提出する言語の ID |
+| `lang_id` | AtCoder に提出する言語の ID。`aac lang` で一覧を確認し、使いたい言語の ID を指定する |
 | `template_file` | 解答のひな形。解答ファイルにはこのファイルと同じ拡張子が付く |
 | `login_info_file` | ログイン情報の保存先 |
 
