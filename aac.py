@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import sys
 import pickle
+import json
+from dataclasses import dataclass, field
 import urllib.request
 import urllib.parse
 import re
@@ -41,33 +43,62 @@ STATUS_PRIORITY = {
 SCRIPT_DIR = Path(__file__).resolve().parent
 REL_CONTEST_INFO_FILE = Path(".aac") / "contest_information.pkl"
 MAX_RETRY = 10
-WORKERS = max(1, os.cpu_count() - 1)
+WORKERS = max(1, (os.cpu_count() or 2) - 1)
+SETTING_FILE = SCRIPT_DIR / "setting.json"
 
-# v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v
-# =v=v= BEGIN SETTING =v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=
-# v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v=v
+@dataclass
+class Config:
+    """Holds configuration settings loaded from setting.json."""
+    compile_cmd: list[str] = field(default_factory=lambda: ["g++", "-O0", "-std=gnu++23"])
+    lang_id: str = "6017"
+    template_file: Path = field(default_factory=lambda: SCRIPT_DIR / "template.cpp")
+    login_info_file: Path = field(default_factory=lambda: SCRIPT_DIR / ".aac_login_info.pkl")
 
-# Compile command for C or C++ (e.g. "gcc", "clang")
-# -o option should not be included
-COMPILE_CMD = ["g++", "-O0", "-std=gnu++23"]
-# Submission language ID for AtCoder
-# Below is a list of C or C++ IDs.
-# - 6013 C23 (Clang 21.1.0)
-# - 6014 C23 (GCC 14.2.0)
-# - 6017 C++23 (GCC 15.2.0)
-# - 6054 C++ IOI-Style(GNU++20) (GCC 14.2.0)
-# - 6116 C++23 (Clang 21.1.0)
-LANG_ID = "6017"
-# Template file path
-# If it is not set or not exists, it will be created empty cpp file.
-TEMPLATE_FILE = SCRIPT_DIR / "template.cpp"
-# login information file path
-# The name should be ".aac_login_info.pkl".
-LOGIN_INFO_FILE = SCRIPT_DIR / ".aac_login_info.pkl"
+    @classmethod
+    def load(cls, config_path: Path = SETTING_FILE) -> "Config":
+        default_data = {
+            "compile_cmd": ["g++", "-O0", "-std=gnu++23"],
+            "lang_id": "6017",
+            "template_file": "template.cpp",
+            "login_info_file": ".aac_login_info.pkl",
+        }
 
-# ^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^
-# =^=^= END SETTING =^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=
-# ^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^=^
+        if not config_path.exists():
+            try:
+                with open(config_path, "w", encoding="utf-8") as f:
+                    json.dump(default_data, f, indent=2)
+                print_info(f"Created default settings at {config_path.name}")
+            except Exception as e:
+                print_warning(f"Could not save default settings: {e}")
+            data = default_data
+        else:
+            try:
+                with open(config_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+            except Exception as e:
+                print_warning(f"Failed to read {config_path.name}, using defaults. Error: {e}")
+                data = default_data
+
+        compile_cmd = data.get("compile_cmd", default_data["compile_cmd"])
+        lang_id = str(data.get("lang_id", default_data["lang_id"]))
+
+        tpl_path_str = data.get("template_file", default_data["template_file"])
+        tpl_path = Path(tpl_path_str)
+        if not tpl_path.is_absolute():
+            tpl_path = SCRIPT_DIR / tpl_path
+
+        login_path_str = data.get("login_info_file", default_data["login_info_file"])
+        login_path = Path(login_path_str)
+        if not login_path.is_absolute():
+            login_path = SCRIPT_DIR / login_path
+
+        return cls(
+            compile_cmd=compile_cmd,
+            lang_id=lang_id,
+            template_file=tpl_path,
+            login_info_file=login_path,
+        )
+
 
 # functions
 def print_error(*args, **kwargs):
@@ -91,7 +122,7 @@ def compare_output(out_file, usr_out_file):
         print_error("Sample output file not found")
     if not usr_out_file.exists():
         print_error("User output file not found")
-    with open(out_file, "r") as f_expected, open(usr_out_file, "r") as f_actual:
+    with open(out_file, "r", encoding="utf-8") as f_expected, open(usr_out_file, "r", encoding="utf-8") as f_actual:
         expected = f_expected.read().split()
         actual = f_actual.read().split()
     if len(expected) != len(actual):
@@ -109,9 +140,11 @@ def compare_output(out_file, usr_out_file):
     return True
 
 class AotyamAtCoderCLI:
-    def __init__(self):
+    def __init__(self, config=None):
+        self.config = config or Config.load()
         self.login_info = None
         self.contest_info = None
+        self.contest_info_file = REL_CONTEST_INFO_FILE
         self.has_used_https = False
 
     # functions
@@ -124,15 +157,15 @@ class AotyamAtCoderCLI:
         self.save_login_info()
 
     def get_login_info(self):
-        if not LOGIN_INFO_FILE.exists():
+        if not self.config.login_info_file.exists():
             self.init_login_info()
             print_info("Created login information")
-        with open(LOGIN_INFO_FILE, "rb") as f:
+        with open(self.config.login_info_file, "rb") as f:
             self.login_info = pickle.load(f)
         print_success("Loaded login information")
     
     def save_login_info(self):
-        with open(LOGIN_INFO_FILE, "wb") as f:
+        with open(self.config.login_info_file, "wb") as f:
             pickle.dump(self.login_info, f)
         print_success("Saved login information")
     
@@ -153,7 +186,8 @@ class AotyamAtCoderCLI:
             time.sleep(1)
         self.has_used_https = True
         request = urllib.request.Request(url)
-        request.add_header("Cookie", "REVEL_SESSION=" + self.login_info["revel_session"])
+        if self.login_info and "revel_session" in self.login_info:
+            request.add_header("Cookie", "REVEL_SESSION=" + self.login_info["revel_session"])
         try:
             with urllib.request.urlopen(request, data) as response:
                 html = response.read().decode("utf-8")
@@ -165,14 +199,17 @@ class AotyamAtCoderCLI:
         return html, status
     
     def compile_answer(self, task_id):
-        answer_file = Path(task_id + TEMPLATE_FILE.suffix)
+        answer_file = Path(task_id + self.config.template_file.suffix)
         bin_file= Path(".aac") / "bin" / task_id
-        if (self.contest_info["tasks"][task_id]["compile_time"] == answer_file.stat().st_mtime):
+        if not answer_file.exists():
+            print_error(f"Answer file '{answer_file}' not found")
+        current_mtime = answer_file.stat().st_mtime
+        if self.contest_info["tasks"][task_id].get("compile_time") == current_mtime:
             print_info("Compilation skipped")
-            return self.contest_info["tasks"][task_id]["status"] != "CE"
+            return self.contest_info["tasks"][task_id].get("status") != "CE"
         print_info("Compiling", task_id)
-        result = subprocess.run([*COMPILE_CMD, answer_file.as_posix(), "-o", bin_file.as_posix()])
-        self.contest_info["tasks"][task_id]["compile_time"] = answer_file.stat().st_mtime
+        result = subprocess.run([*self.config.compile_cmd, answer_file.as_posix(), "-o", bin_file.as_posix()])
+        self.contest_info["tasks"][task_id]["compile_time"] = current_mtime
         if result.returncode != 0:
             print_warning("Compilation failed")
             return False
@@ -190,8 +227,14 @@ class AotyamAtCoderCLI:
         if "logged_in" not in html:
             print_error("Invalid REVEL_SESSION")
         decoded_revel_session = urllib.parse.unquote(self.login_info["revel_session"])
-        self.login_info["csrf_token"] = re.search(r"csrf_token:([^\0]+)", decoded_revel_session).group(1)
-        self.login_info["usr_screen_name"] = re.search(r"UserScreenName:([^\0]+)", decoded_revel_session).group(1)
+        csrf_match = re.search(r"csrf_token:([^\0]+)", decoded_revel_session)
+        user_match = re.search(r"UserScreenName:([^\0]+)", decoded_revel_session)
+
+        if not csrf_match or not user_match:
+            print_error("Failed to parse REVEL_SESSION")
+
+        self.login_info["csrf_token"] = csrf_match.group(1)
+        self.login_info["usr_screen_name"] = user_match.group(1)
         self.save_login_info()
         print_success("Logged in as", self.login_info["usr_screen_name"])
 
@@ -209,8 +252,7 @@ class AotyamAtCoderCLI:
         if match is not None:
             contest_id = match.group(1)
             print_info("Extracted", contest_id)
-        if contest_dir is None:
-            contest_dir = Path(contest_id)
+        contest_dir = Path(contest_dir or contest_id)
         if contest_dir.exists() and not force:
             print_error(contest_id, "already exists")
         self.contest_info_file = contest_dir / REL_CONTEST_INFO_FILE
@@ -268,11 +310,11 @@ class AotyamAtCoderCLI:
                 "test_time": -1,
                 "cases": []
             }
-            answer_file = contest_dir / (task_id + TEMPLATE_FILE.suffix)
+            answer_file = contest_dir / (task_id + self.config.template_file.suffix)
             if answer_file.exists() and not force:
                 print_info("Kept existing", answer_file)
-            elif TEMPLATE_FILE.exists():
-                shutil.copy(TEMPLATE_FILE, answer_file)
+            elif self.config.template_file.exists():
+                shutil.copy(self.config.template_file, answer_file)
             else:
                 answer_file.touch()
                 print_warning("Template not found")
@@ -292,7 +334,7 @@ class AotyamAtCoderCLI:
                     if case_file.exists() and not force:
                         print_info("Kept existing", case_file)
                         continue
-                    with open(case_file, "w") as f:
+                    with open(case_file, "w", encoding="utf-8") as f:
                         f.write(html.unescape(content))
                 self.contest_info["tasks"][task_id]["cases"].append({
                     "file_name": case_filename,
@@ -335,7 +377,7 @@ class AotyamAtCoderCLI:
                     in_file = Path("in") / task_id / case_info["file_name"]
                     out_file = Path("out") / task_id / case_info["file_name"]
                     usr_out_file = Path("usr_out") / task_id / case_info["file_name"]
-                    with open(in_file, "r") as f_in, open(usr_out_file, "w") as f_usr_out:
+                    with open(in_file, "r", encoding="utf-8") as f_in, open(usr_out_file, "w", encoding="utf-8") as f_usr_out:
                         try:
                             start_time = time.perf_counter()
                             result = subprocess.run([bin_file.as_posix()],
@@ -376,13 +418,13 @@ class AotyamAtCoderCLI:
                         out_file = Path("out") / task_id / case_info["file_name"]
                         usr_out_file = Path("usr_out") / task_id / case_info["file_name"]
                         print("\033[40m Input       \033[0m :")
-                        with open(in_file, "r") as f:
+                        with open(in_file, "r", encoding="utf-8") as f:
                             print(f.read().strip())
                         print("\033[40m Output      \033[0m :")
-                        with open(out_file, "r") as f:
+                        with open(out_file, "r", encoding="utf-8") as f:
                             print(f.read().strip())
                         print("\033[40m Your Output \033[0m :")
-                        with open(usr_out_file, "r") as f:
+                        with open(usr_out_file, "r", encoding="utf-8") as f:
                             print(f.read().strip())
             print_line()
         else:
@@ -406,10 +448,10 @@ class AotyamAtCoderCLI:
             if self.contest_info["tasks"][task_id]["status"] != "AC":
                 print_error("Not AC")
         submit_url = self.contest_info["url"] + "/submit"
-        answer_file = Path(task_id + TEMPLATE_FILE.suffix)
-        with open(answer_file, "r") as f:
+        answer_file = Path(task_id + self.config.template_file.suffix)
+        with open(answer_file, "r", encoding="utf-8") as f:
             data = {
-                "data.LanguageId": LANG_ID,
+                "data.LanguageId": self.config.lang_id,
                 "data.TaskScreenName": self.contest_info["tasks"][task_id]["id"],
                 "sourceCode": f.read(),
                 "csrf_token": self.login_info["csrf_token"]
